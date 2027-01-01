@@ -2,6 +2,15 @@
 
 // DOM要素
 const backBtn = document.getElementById('backBtn');
+const providerSelect = document.getElementById('aiProvider');
+
+function showProviderFields() {
+  for (const id of Object.keys(aiProviders)) {
+    document.getElementById(id + 'Fields').hidden = id !== providerSelect.value;
+  }
+  hideStatus(openaiStatus);
+}
+
 const openaiKeyInput = document.getElementById('openaiKey');
 const toggleOpenaiKeyBtn = document.getElementById('toggleOpenaiKey');
 const openaiModelSelect = document.getElementById('openaiModel');
@@ -93,7 +102,7 @@ function updateTemplateDetails(templateId) {
 async function loadSettings() {
   try {
     const data = await chrome.storage.local.get([
-      'openaiKey',
+      'aiProvider', 'geminiKey', 'deftrouterKey', 'openaiKey',
       'openaiModel',
       'googleClientId',
       'googleClientSecret',
@@ -103,9 +112,11 @@ async function loadSettings() {
       'businessHoursEnd'
     ]);
 
-    if (data.openaiKey) {
-      openaiKeyInput.value = data.openaiKey;
+    providerSelect.value = data.aiProvider ?? 'openai';
+    for (const { key } of Object.values(aiProviders)) {
+      document.getElementById(key).value = data[key] || '';
     }
+    showProviderFields();
 
     if (data.openaiModel) {
       openaiModelSelect.value = data.openaiModel;
@@ -165,6 +176,8 @@ function setupEventListeners() {
       console.error('コピーエラー:', error);
     }
   });
+
+  providerSelect.addEventListener('change', showProviderFields);
 
   // OpenAI APIキーの表示切り替え
   toggleOpenaiKeyBtn.addEventListener('click', () => {
@@ -348,9 +361,17 @@ function handleTemplateExport() {
 async function handleSave() {
   try {
     saveBtn.disabled = true;
+    providerSelect.disabled = true;
     saveBtn.textContent = '保存中...';
 
-    const openaiKey = openaiKeyInput.value.trim();
+    const aiProvider = providerSelect.value;
+    const provider = getAIProvider(aiProvider);
+    const key = document.getElementById(provider.key).value.trim();
+    const openaiKey = aiProvider === 'openai' ? key : '';
+    if (!key && aiProvider !== 'openai') {
+      showStatus(saveStatus, provider.label + ' のAPIキーを入力してください', 'error');
+      return;
+    }
 
     // OpenAI APIキーの検証
     if (openaiKey && !openaiKey.startsWith('sk-')) {
@@ -366,26 +387,17 @@ async function handleSave() {
       return;
     }
 
-    // 選択されたテンプレートを設定
-    const selectedTemplate = promptTemplateSelect.value;
-    await promptTemplateManager.setTemplate(selectedTemplate);
-
-    // 設定を保存
-    await chrome.storage.local.set({
-      openaiKey: openaiKey,
-      openaiModel: openaiModelSelect.value,
-      googleClientId: googleClientIdInput.value.trim(),
-      googleClientSecret: googleClientSecretInput.value.trim(),
-      promptTemplate: selectedTemplate,
-      autoConfirm: autoConfirmCheckbox.checked,
-      businessHoursStart: startTime,
-      businessHoursEnd: endTime
-    });
+    // 保存ボタンを押したときだけ、選択した接続先の権限を要求する。
+    if (aiProvider !== 'openai' && !await chrome.permissions.request(hostPermission(provider))) {
+      showStatus(saveStatus, 'アクセスが許可されなかったため設定を保存しませんでした', 'error');
+      return;
+    }
 
     // OpenAI APIの検証
     if (openaiKey) {
       try {
         const response = await fetch('https://api.openai.com/v1/models', {
+          redirect: 'error',
           headers: {
             'Authorization': `Bearer ${openaiKey}`
           }
@@ -403,6 +415,24 @@ async function handleSave() {
       }
     }
 
+    // 選択されたテンプレートを設定
+    const selectedTemplate = promptTemplateSelect.value;
+    await promptTemplateManager.setTemplate(selectedTemplate);
+
+    // 設定を保存
+    const { local } = chrome.storage;
+    await local.set({
+      aiProvider,
+      [provider.key]: key,
+      openaiModel: openaiModelSelect.value,
+      googleClientId: googleClientIdInput.value.trim(),
+      googleClientSecret: googleClientSecretInput.value.trim(),
+      promptTemplate: selectedTemplate,
+      autoConfirm: autoConfirmCheckbox.checked,
+      businessHoursStart: startTime,
+      businessHoursEnd: endTime
+    });
+
     showStatus(saveStatus, '設定を保存しました', 'success');
 
     // 1秒後にサイドパネルに戻る
@@ -413,6 +443,7 @@ async function handleSave() {
     console.error('保存エラー:', error);
     showStatus(saveStatus, `保存に失敗しました: ${error.message}`, 'error');
   } finally {
+    providerSelect.disabled = false;
     saveBtn.disabled = false;
     saveBtn.textContent = '保存';
   }
@@ -431,7 +462,11 @@ async function handleReset() {
     await chrome.storage.local.clear();
 
     // フォームをリセット
-    openaiKeyInput.value = '';
+    providerSelect.value = 'openai';
+    for (const { key } of Object.values(aiProviders)) {
+      document.getElementById(key).value = '';
+    }
+    showProviderFields();
     openaiModelSelect.value = 'gpt-4o';
     googleClientIdInput.value = '';
     googleClientSecretInput.value = '';

@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Chrome Extension](https://img.shields.io/badge/Chrome-Extension-4285F4?logo=googlechrome&logoColor=white)](https://www.google.com/chrome/)
 
-自然な日本語でGoogleカレンダーを操作できるAIアシスタント。OpenAI GPT-4oがあなたの意図を理解し、最適な時間を提案します。
+自然な日本語でGoogleカレンダーを操作できるAIアシスタント。選択したAIモデルがあなたの意図を理解し、最適な時間を提案します。
 
 > 💡 **「2月3日の会議、翌日に移動させといて」** — それだけで予定を管理
 
@@ -86,7 +86,7 @@ AI: 「1on1ミーティング」を2026-02-24 17:00に移動しました！
 ### 前提条件
 
 - Google Chrome（最新版）
-- [OpenAI APIキー](https://platform.openai.com/api-keys)
+- 選択した接続先のAPIキー（既定は[OpenAI](https://platform.openai.com/api-keys)）
 - Googleアカウント
 - [Google Cloud Console](https://console.cloud.google.com/)アカウント（無料）
 
@@ -128,9 +128,10 @@ cd google-calendar-ai-assistant
 **4. 拡張機能を設定**
 
 1. 拡張機能アイコンをクリック → 「設定」
-2. **OpenAI API設定**
-   - APIキーを入力
-   - モデルを選択（`gpt-4o` 推奨）
+2. **AI設定**
+   - OpenAI（既定）または Gemini 4 Neon（Google 直通 / Deftrouter 経由）を選び、選択先専用のキーを入力します。カレンダーの認証とは別です。
+   - Gemini を使う場合は保存時に表示される接続先へのアクセスを許可します。保存だけではキーの有効性を確認できません。
+   - 別のウィンドウで接続先を変更したら、サイドパネルを開き直してください。エラー時に別の接続先へ自動で再送することはありません。
 3. **Google Calendar API設定**
    - Client IDとClient Secretを入力
    - 「保存」→「Googleアカウントで認証」
@@ -175,7 +176,7 @@ google-calendar-ai-assistant/
 │   ├── sidepanel.js          # メインUI処理
 │   ├── settings.js           # 設定画面処理
 │   ├── calendar-api.js       # Google Calendar API連携
-│   ├── openai-api.js         # OpenAI API連携
+│   ├── openai-api.js         # Chat Completions API連携
 │   ├── scheduler.js          # スケジュール管理ロジック
 │   └── holidays.js           # 日本の祝日データ
 └── styles/
@@ -253,15 +254,15 @@ google-calendar-ai-assistant/
 
 - ✅ **ローカルストレージ**: すべての認証情報はChromeのローカルストレージに暗号化保存
 - ✅ **HTTPS通信**: すべてのAPI通信は暗号化
-- ✅ **クライアントサイド処理**: カレンダーデータは外部サーバーに保存されません
-- ✅ **最小限のデータ送信**: OpenAI APIにはイベントのタイトルと日時のみ送信
+- **送信先と内容**: 入力、会話履歴、最近の予定の件名・日時、空き時間などが選択先に送られます。仲介サービス経由の場合はモデル提供元でも処理されます。各社の保存方針を確認してから使ってください。
+- **キーの管理**: 切り替え後も各キーは端末の拡張機能ストレージに残ります。全設定のリセットで削除できます。許可したサイトへのアクセスは Chrome の拡張機能の詳細から変更できます。
 - ✅ **OAuth 2.0**: 業界標準の認証プロトコル
 
 ---
 
 ## 💰 API利用料金
 
-- **OpenAI API**: 使用トークン数に応じて課金（従量課金）
+- **AI API**: 接続先と利用量に応じて課金されます
 - **Google Calendar API**: 無料（1日100万リクエストまで）
 
 ---
