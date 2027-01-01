@@ -16,21 +16,21 @@ async function initialize() {
 async function checkStatus() {
   try {
     const data = await chrome.storage.local.get([
-      'openaiKey',
       'googleClientId',
       'googleClientSecret',
       'googleAccessToken'
     ]);
 
-    const hasOpenAI = !!data.openaiKey;
+    const ai = await readAISettings();
+    const hasAI = ai.apiKey && ai.permitted;
     const hasGoogle = !!data.googleClientId && !!data.googleClientSecret;
     const hasAuth = !!data.googleAccessToken;
 
-    if (hasOpenAI && hasGoogle && hasAuth) {
+    if (hasAI && hasGoogle && hasAuth) {
       updateStatus('準備完了', 'ready');
     } else {
       const missing = [];
-      if (!hasOpenAI) missing.push('OpenAI API');
+      if (!hasAI) missing.push(ai.provider.label + ' API');
       if (!hasGoogle) missing.push('Google設定');
       if (!hasAuth) missing.push('Google認証');
       updateStatus(`設定が必要: ${missing.join(', ')}`, 'error');

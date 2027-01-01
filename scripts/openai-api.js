@@ -1,40 +1,49 @@
 // OpenAI API連携モジュール
 
 class OpenAIAPI {
-  constructor() {
-    this.apiKey = null;
-    this.model = 'gpt-4o';
-    this.baseURL = 'https://api.openai.com/v1/chat/completions';
-  }
-
-  /**
-   * APIキーを設定
-   */
-  async setApiKey(key) {
-    this.apiKey = key;
-    await chrome.storage.local.set({ openaiKey: key });
-  }
-
-  /**
-   * モデルを設定
-   */
-  async setModel(model) {
-    this.model = model;
-    await chrome.storage.local.set({ openaiModel: model });
-  }
-
-  /**
-   * 保存された設定を読み込み
-   */
   async loadSettings() {
-    const data = await chrome.storage.local.get(['openaiKey', 'openaiModel']);
-    this.apiKey = data.openaiKey || null;
-    this.model = data.openaiModel || 'gpt-4o';
-
-    // プロンプトテンプレートを読み込み
+    this.provider = (await readAISettings()).provider;
     if (typeof promptTemplateManager !== 'undefined') {
       await promptTemplateManager.loadSettings();
     }
+  }
+
+  async complete(messages, temperature, json = false) {
+    const { provider, apiKey, model, permitted } = await readAISettings();
+    // 別ウィンドウの会話や処理中の予定を新しい接続先に引き継がない。
+    if (provider !== this.provider) {
+      throw new Error('接続先が変更されました。サイドパネルを開き直してください');
+    }
+    if (!permitted) throw new Error('設定で接続先へのアクセスを許可してください');
+    if (!apiKey) throw new Error(provider.label + ' APIキーが設定されていません');
+
+    const body = { model, messages };
+    if (provider === aiProviders.openai) body.temperature = temperature;
+    if (json) body.response_format = { type: 'json_object' };
+    const response = await fetch(provider.url, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (!response.ok) {
+      throw new Error(`${provider.label} API Error: ${response.status}`);
+    }
+    try {
+      const data = await response.json();
+      const content = data.choices?.[0]?.message?.content;
+      if (typeof content !== 'string' || !content.trim()) throw new Error();
+      if (!json) return content;
+      const result = JSON.parse(content);
+      if (result && typeof result === 'object' && !Array.isArray(result)) return result;
+    } catch {
+      // 応答本文には予定が含まれることがある。
+    }
+    throw new Error(provider.label + ' の応答形式が正しくありません');
   }
 
   /**
@@ -44,10 +53,6 @@ class OpenAIAPI {
    * @param {Array} conversationHistory - 会話履歴
    */
   async parseScheduleIntent(userMessage, recentEvents = [], conversationHistory = []) {
-    if (!this.apiKey) {
-      throw new Error('OpenAI APIキーが設定されていません');
-    }
-
     // プロンプトテンプレートから取得
     let systemPrompt;
     if (typeof promptTemplateManager !== 'undefined') {
@@ -114,31 +119,7 @@ class OpenAIAPI {
         { role: 'user', content: userMessage + userContext }
       ];
 
-      const response = await fetch(this.baseURL, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: this.model,
-          messages: messages,
-          temperature: 0.3,
-          response_format: { type: "json_object" }
-        })
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(`OpenAI API Error: ${error.error?.message || response.status}`);
-      }
-
-      const data = await response.json();
-      const content = data.choices[0].message.content;
-      console.log('[parseScheduleIntent] AI応答:', content);
-      const parsed = JSON.parse(content);
-      console.log('[parseScheduleIntent] 解析結果:', parsed);
-      return parsed;
+      return await this.complete(messages, 0.3, true);
     } catch (error) {
       console.error('意図解析エラー:', error);
       throw error;
@@ -151,10 +132,6 @@ class OpenAIAPI {
    * @param {Array} freeSlots - 空き時間のリスト
    */
   async generateSuggestions(intent, freeSlots) {
-    if (!this.apiKey) {
-      throw new Error('OpenAI APIキーが設定されていません');
-    }
-
     // プロンプトテンプレートから取得
     let systemPrompt;
     if (typeof promptTemplateManager !== 'undefined') {
@@ -203,31 +180,10 @@ ${freeSlots.slice(0, 15).map((slot, i) => {
 ${intent.newDate ? `\n【重要】${intent.newDate}の時間帯のみを選択してください。` : ''}`;
 
     try {
-      const response = await fetch(this.baseURL, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: this.model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-          ],
-          temperature: 0.7,
-          response_format: { type: "json_object" }
-        })
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(`OpenAI API Error: ${error.error?.message || response.status}`);
-      }
-
-      const data = await response.json();
-      const content = data.choices[0].message.content;
-      return JSON.parse(content);
+      return await this.complete([
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ], 0.7, true);
     } catch (error) {
       console.error('提案生成エラー:', error);
       throw error;
@@ -240,10 +196,6 @@ ${intent.newDate ? `\n【重要】${intent.newDate}の時間帯のみを選択�
    * @param {Array} conversationHistory - 会話履歴
    */
   async generateResponse(userMessage, conversationHistory = []) {
-    if (!this.apiKey) {
-      throw new Error('OpenAI APIキーが設定されていません');
-    }
-
     // プロンプトテンプレートから取得
     let systemPrompt;
     if (typeof promptTemplateManager !== 'undefined') {
@@ -263,26 +215,7 @@ ${intent.newDate ? `\n【重要】${intent.newDate}の時間帯のみを選択�
     ];
 
     try {
-      const response = await fetch(this.baseURL, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: this.model,
-          messages: messages,
-          temperature: 0.7
-        })
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(`OpenAI API Error: ${error.error?.message || response.status}`);
-      }
-
-      const data = await response.json();
-      return data.choices[0].message.content;
+      return await this.complete(messages, 0.7);
     } catch (error) {
       console.error('応答生成エラー:', error);
       throw error;

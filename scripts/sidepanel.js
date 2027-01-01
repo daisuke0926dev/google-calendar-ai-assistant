@@ -90,15 +90,16 @@ async function checkStatus() {
   try {
     // Google認証状態を確認
     const token = await calendarAPI.getToken();
-    const hasOpenAIKey = openaiAPI.apiKey !== null;
+    const ai = await readAISettings();
+    const hasAI = ai.apiKey && ai.permitted;
 
-    if (token && hasOpenAIKey) {
-      updateStatus('準備完了', 'connected');
+    if (token && hasAI) {
+      updateStatus(ai.provider.label + ' 準備完了', 'connected');
       sendBtn.disabled = false;
     } else {
       const missing = [];
       if (!token) missing.push('Google認証');
-      if (!hasOpenAIKey) missing.push('OpenAI APIキー');
+      if (!hasAI) missing.push(ai.provider.label + ' API設定');
       updateStatus(`設定が必要です: ${missing.join(', ')}`, 'error');
       sendBtn.disabled = true;
     }

@@ -14,36 +14,58 @@
     </header>
 
     <div class="content">
-      <!-- OpenAI API設定 -->
+      <!-- AI設定 -->
       <section class="settings-section">
-        <h2>OpenAI API</h2>
-        <p class="description">
-          自然言語処理にOpenAI APIを使用します。
-          <a href="https://platform.openai.com/api-keys" target="_blank">APIキーを取得</a>
-        </p>
-
+        <h2>AI設定</h2>
         <div class="form-group">
-          <label for="openaiKey">APIキー</label>
-          <input
-            type="password"
-            id="openaiKey"
-            placeholder="sk-..."
-            autocomplete="off"
-          />
-          <button id="toggleOpenaiKey" class="toggle-visibility">👁️</button>
-        </div>
-
-        <div class="form-group">
-          <label for="openaiModel">モデル</label>
-          <select id="openaiModel">
-            <option value="gpt-4o">GPT-4o (最新・推奨)</option>
-            <option value="gpt-4o-mini">GPT-4o mini (高速・低コスト)</option>
-            <option value="gpt-4-turbo">GPT-4 Turbo</option>
-            <option value="gpt-4">GPT-4</option>
-            <option value="gpt-3.5-turbo">GPT-3.5 Turbo</option>
+          <label for="aiProvider">接続先</label>
+          <select id="aiProvider">
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Gemini 4 Neon（Google 直通）</option>
+            <option value="deftrouter">Gemini 4 Neon（Deftrouter 経由）</option>
           </select>
         </div>
+        <p class="description">
+          入力内容、会話履歴、最近の予定の件名・日時、空き時間を選択先に送ります。
+          仲介サービスを選んだ場合はモデル提供元でも処理されます。利用料が発生する場合があります。
+          キーは接続先ごとにこの端末に保存されます。
+        </p>
+        <div class="form-group" id="geminiFields" hidden>
+          <label for="geminiKey">Google Gemini APIキー</label>
+          <input type="password" id="geminiKey" autocomplete="off" />
+        </div>
+        <div class="form-group" id="deftrouterFields" hidden>
+          <label for="deftrouterKey">Deftrouter APIキー</label>
+          <input type="password" id="deftrouterKey" autocomplete="off" />
+        </div>
+        <div id="openaiFields">
+          <p class="description">
+            自然言語処理にOpenAI APIを使用します。
+            <a href="https://platform.openai.com/api-keys" target="_blank">APIキーを取得</a>
+          </p>
 
+          <div class="form-group">
+            <label for="openaiKey">APIキー</label>
+            <input
+              type="password"
+              id="openaiKey"
+              placeholder="sk-..."
+              autocomplete="off"
+            />
+            <button id="toggleOpenaiKey" class="toggle-visibility">👁️</button>
+          </div>
+
+          <div class="form-group">
+            <label for="openaiModel">モデル</label>
+            <select id="openaiModel">
+              <option value="gpt-4o">GPT-4o (最新・推奨)</option>
+              <option value="gpt-4o-mini">GPT-4o mini (高速・低コスト)</option>
+              <option value="gpt-4-turbo">GPT-4 Turbo</option>
+              <option value="gpt-4">GPT-4</option>
+              <option value="gpt-3.5-turbo">GPT-3.5 Turbo</option>
+            </select>
+          </div>
+        </div>
         <div id="openaiStatus" class="status-message"></div>
       </section>
 
@@ -198,6 +220,7 @@
     </div>
   </div>
 
+  <script src="scripts/ai-provider.js"></script>
   <script src="scripts/prompt-templates.js"></script>
   <script src="scripts/calendar-api.js"></script>
   <script src="scripts/settings.js"></script>
